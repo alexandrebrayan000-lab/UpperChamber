@@ -179,8 +179,12 @@ export const SermonEditor = forwardRef<SermonEditorHandle, SermonEditorProps>(
             <span>
               {stats.words} {stats.words === 1 ? 'palavra' : 'palavras'}
             </span>
-            {stats.words > 0 && <span>· ~{stats.minutes} min de fala</span>}
-            <span className="save-status">· Salvo automaticamente</span>
+            {stats.words > 0 && (
+              <span className="hide-sm">· ~{stats.minutes} min de fala</span>
+            )}
+            <span className="save-status">
+              · Salvo<span className="hide-sm"> automaticamente</span>
+            </span>
           </div>
 
           <div className="editor-actions">
@@ -333,24 +337,25 @@ export const SermonEditor = forwardRef<SermonEditorHandle, SermonEditorProps>(
                               {verse.bookName}
                             </button>
                             <span className="linked-verse-meta">
-                              Capítulo {verse.chapter} · Versículo{' '}
-                              {verse.verse}
+                              Cap. {verse.chapter} · v. {verse.verse}
                             </span>
                           </div>
+                        </div>
+                        <p className="linked-verse-text">“{verse.text}”</p>
+                        <div className="linked-verse-footer">
+                          <button
+                            type="button"
+                            className="verse-action-pill"
+                            onClick={() =>
+                              insertTextAtCursor(formatVerseQuote(verse), 'quote')
+                            }
+                            title="Inserir citação no ponto do cursor"
+                          >
+                            <CornerDownLeft size={13} />
+                            Inserir no texto
+                          </button>
 
                           <div className="linked-verse-controls">
-                            <button
-                              type="button"
-                              className="verse-action-pill"
-                              onClick={() =>
-                                insertTextAtCursor(formatVerseQuote(verse), 'quote')
-                              }
-                              title="Inserir citação no ponto do cursor"
-                            >
-                              <CornerDownLeft size={13} />
-                              Inserir no texto
-                            </button>
-
                             <button
                               type="button"
                               className="verse-icon-btn"
@@ -402,7 +407,6 @@ export const SermonEditor = forwardRef<SermonEditorHandle, SermonEditorProps>(
                             </button>
                           </div>
                         </div>
-                        <p className="linked-verse-text">“{verse.text}”</p>
                       </li>
                     ))}
                   </ol>

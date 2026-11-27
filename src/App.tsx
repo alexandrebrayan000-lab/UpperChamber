@@ -125,6 +125,9 @@ export function App() {
     setActiveSermonId(newSermon.id);
     setShowNewSermonModal(false);
     setMobileTab('editor');
+    if (typeof window !== 'undefined' && window.innerWidth < 960) {
+      setShowSidebar(false);
+    }
   };
 
   const handleDeleteSermon = (id: string) => {
@@ -264,29 +267,6 @@ export function App() {
           </div>
         </div>
 
-        <div className="mobile-view-switch" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mobileTab === 'editor'}
-            className={mobileTab === 'editor' ? 'is-active' : ''}
-            onClick={() => setMobileTab('editor')}
-          >
-            <Feather size={14} />
-            Sermão
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mobileTab === 'bible'}
-            className={mobileTab === 'bible' ? 'is-active' : ''}
-            onClick={() => setMobileTab('bible')}
-          >
-            <BookOpen size={14} />
-            Bíblia
-          </button>
-        </div>
-
         <div className="topbar-right">
           <button
             type="button"
@@ -326,16 +306,26 @@ export function App() {
         className={`workspace-grid ${showSidebar ? 'has-sidebar' : ''} ${showBible ? 'has-bible' : ''}`}
       >
         {showSidebar && (
-          <SermonListSidebar
-            sermons={sermons}
-            activeSermonId={activeSermon.id}
-            onSelectSermon={(id) => {
-              setActiveSermonId(id);
-              setMobileTab('editor');
-            }}
-            onCreateSermon={() => setShowNewSermonModal(true)}
-            onDeleteSermon={handleDeleteSermon}
-          />
+          <>
+            <div
+              className="sidebar-backdrop"
+              onClick={() => setShowSidebar(false)}
+              aria-hidden="true"
+            />
+            <SermonListSidebar
+              sermons={sermons}
+              activeSermonId={activeSermon.id}
+              onSelectSermon={(id) => {
+                setActiveSermonId(id);
+                setMobileTab('editor');
+                if (typeof window !== 'undefined' && window.innerWidth < 960) {
+                  setShowSidebar(false);
+                }
+              }}
+              onCreateSermon={() => setShowNewSermonModal(true)}
+              onDeleteSermon={handleDeleteSermon}
+            />
+          </>
         )}
 
         <div
@@ -370,6 +360,31 @@ export function App() {
           </div>
         )}
       </div>
+
+      <nav className="mobile-bottom-nav" aria-label="Navegação mobile">
+        <button
+          type="button"
+          className={`mobile-nav-btn ${mobileTab === 'editor' ? 'is-active' : ''}`}
+          onClick={() => {
+            setMobileTab('editor');
+            setShowSidebar(false);
+          }}
+        >
+          <Feather size={17} />
+          <span>Sermão</span>
+        </button>
+        <button
+          type="button"
+          className={`mobile-nav-btn ${mobileTab === 'bible' ? 'is-active' : ''}`}
+          onClick={() => {
+            setMobileTab('bible');
+            setShowSidebar(false);
+          }}
+        >
+          <BookOpen size={17} />
+          <span>Bíblia</span>
+        </button>
+      </nav>
 
       <NewSermonModal
         isOpen={showNewSermonModal}
