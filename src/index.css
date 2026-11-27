@@ -1,51 +1,51 @@
 :root {
-  --bg-canvas: #eef0f7;
+  --bg-canvas: #f5f5f7;
   --bg-surface: #ffffff;
-  --bg-subtle: #e5e8f2;
-  --bg-hover: #eaedf6;
-  --border: #d5daea;
-  --border-strong: #bcc4dc;
+  --bg-subtle: #ede9fe;
+  --bg-hover: #f0ebff;
+  --border: #ddd6fe;
+  --border-strong: #c4b5fd;
 
-  --ink-primary: #141724;
-  --ink-secondary: #484f68;
-  --ink-muted: #767e99;
+  --ink-primary: #0f0a1e;
+  --ink-secondary: #4c3d6b;
+  --ink-muted: #7c6e9a;
 
-  --accent: #434f9e;
-  --accent-strong: #2f3a82;
-  --accent-soft: #e2e6f7;
-  --accent-border: #b3bde6;
+  --accent: #6d28d9;
+  --accent-strong: #5b21b6;
+  --accent-soft: #ede9fe;
+  --accent-border: #c4b5fd;
 
-  --danger: #b83c4b;
-  --danger-soft: #fbecef;
+  --danger: #be123c;
+  --danger-soft: #fff1f2;
 
   --sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
     sans-serif;
   --serif: 'Newsreader', Georgia, 'Times New Roman', serif;
-  --toolbar-bg: rgba(255, 255, 255, 0.8);
-  --highlight-verse-bg: #dbe1f6;
+  --toolbar-bg: rgba(255, 255, 255, 0.82);
+  --highlight-verse-bg: #ede9fe;
 }
 
 :root[data-theme='dark'] {
-  --bg-canvas: #0d0f17;
-  --bg-surface: #161925;
-  --bg-subtle: #202436;
-  --bg-hover: #24293d;
-  --border: #2c324a;
-  --border-strong: #404869;
+  --bg-canvas: #09090f;
+  --bg-surface: #111118;
+  --bg-subtle: #1a1a28;
+  --bg-hover: #1f1f30;
+  --border: #2a2a3e;
+  --border-strong: #3d3d5c;
 
-  --ink-primary: #eaedf7;
-  --ink-secondary: #acb3cc;
-  --ink-muted: #78809e;
+  --ink-primary: #f1efff;
+  --ink-secondary: #b8b0d4;
+  --ink-muted: #7a7296;
 
-  --accent: #6875d1;
-  --accent-strong: #929ee8;
-  --accent-soft: #222744;
-  --accent-border: #444f87;
+  --accent: #8b5cf6;
+  --accent-strong: #a78bfa;
+  --accent-soft: #1e1832;
+  --accent-border: #4c3d7a;
 
-  --danger: #df6b78;
-  --danger-soft: #2e1920;
-  --toolbar-bg: rgba(22, 25, 37, 0.88);
-  --highlight-verse-bg: #272e4f;
+  --danger: #f43f5e;
+  --danger-soft: #1f0a12;
+  --toolbar-bg: rgba(17, 17, 24, 0.9);
+  --highlight-verse-bg: #1e1832;
 }
 
 *,
