@@ -1,8 +1,26 @@
-import type { Sermon, SermonType, ThemeMode } from '../types/sermon';
+import type {
+  BibleTranslationId,
+  Sermon,
+  SermonType,
+  ThemeMode,
+} from '../types/sermon';
 
 const SERMONS_KEY = 'pregacao.sermons.v1';
 const ACTIVE_SERMON_KEY = 'pregacao.activeSermonId.v1';
 const THEME_KEY = 'pregacao.theme.v1';
+const TRANSLATION_KEY = 'pregacao.translation.v1';
+
+const VALID_TRANSLATIONS: ReadonlySet<string> = new Set<BibleTranslationId>([
+  'ACF',
+  'NVI',
+  'ARA',
+  'NAA',
+  'NVT',
+  'NTLH',
+  'ALM21',
+  'ARC09',
+  'KJA',
+]);
 
 export function createEmptySermon(
   title = 'Novo Sermão',
@@ -33,6 +51,26 @@ export function loadTheme(): ThemeMode {
 export function saveTheme(theme: ThemeMode): void {
   try {
     localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+export function loadBibleTranslation(): BibleTranslationId {
+  try {
+    const saved = localStorage.getItem(TRANSLATION_KEY);
+    if (saved && VALID_TRANSLATIONS.has(saved)) {
+      return saved as BibleTranslationId;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'ACF';
+}
+
+export function saveBibleTranslation(translation: BibleTranslationId): void {
+  try {
+    localStorage.setItem(TRANSLATION_KEY, translation);
   } catch {
     // Ignore storage access errors
   }

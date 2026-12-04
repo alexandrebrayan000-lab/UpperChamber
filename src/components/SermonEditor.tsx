@@ -20,6 +20,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useVoiceDictation } from '../hooks/useVoiceDictation';
+import { formatVerseQuote, getTranslationInfo } from '../services/bible';
 import type { LinkedVerse, Sermon, SermonType } from '../types/sermon';
 
 const SERMON_TYPE_TITLES: Record<SermonType, string> = {
@@ -41,10 +42,6 @@ interface SermonEditorProps {
   onOpenVerseInBible: (verse: LinkedVerse) => void;
   onRemoveLinkedVerse: (verseId: string) => void;
   onReorderLinkedVerse: (verseId: string, direction: 'up' | 'down') => void;
-}
-
-function formatVerseQuote(verse: LinkedVerse): string {
-  return `“${verse.text}” (${verse.reference})`;
 }
 
 export const SermonEditor = forwardRef<SermonEditorHandle, SermonEditorProps>(
@@ -338,6 +335,9 @@ export const SermonEditor = forwardRef<SermonEditorHandle, SermonEditorProps>(
                             </button>
                             <span className="linked-verse-meta">
                               Cap. {verse.chapter} · v. {verse.verse}
+                            </span>
+                            <span className="linked-verse-translation">
+                              {getTranslationInfo(verse.translation ?? 'ACF').label}
                             </span>
                           </div>
                         </div>

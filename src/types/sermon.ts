@@ -1,3 +1,21 @@
+export type BibleTranslationId =
+  | 'ACF'
+  | 'NVI'
+  | 'ARA'
+  | 'NAA'
+  | 'NVT'
+  | 'NTLH'
+  | 'ALM21'
+  | 'ARC09'
+  | 'KJA';
+
+export interface BibleTranslationInfo {
+  id: BibleTranslationId;
+  label: string;
+  fullName: string;
+  source: 'local' | 'json-cdn' | 'bolls-api';
+}
+
 export interface BibleBook {
   abbrev: string;
   name: string;
@@ -12,14 +30,20 @@ export interface BibleVerseLocation {
   verse: number; // 1-based
   text: string;
   reference: string;
+  translation?: BibleTranslationId;
 }
 
 export type SermonType = 'expositivo' | 'tematico' | 'textual';
 
 export type ThemeMode = 'light' | 'dark';
 
+export interface ChapterVerse {
+  verse: number;
+  text: string;
+}
+
 export interface LinkedVerse extends BibleVerseLocation {
-  id: string; // `${bookIndex}:${chapter}:${verse}`
+  id: string; // `${translation}:${bookIndex}:${chapter}:${verse}` (or legacy `${bookIndex}:${chapter}:${verse}`)
   addedAt: string;
 }
 
