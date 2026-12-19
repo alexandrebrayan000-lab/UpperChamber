@@ -14,19 +14,29 @@ import {
   type SermonEditorHandle,
 } from './components/SermonEditor';
 import { SermonListSidebar } from './components/SermonListSidebar';
-import { loadBible, makeVerseId } from './services/bible';
+import {
+  formatVerseQuote,
+  loadBible,
+  loadChapterVerses,
+  makeLegacyVerseId,
+  makeVerseId,
+} from './services/bible';
 import {
   createEmptySermon,
   loadActiveSermonId,
+  loadBibleTranslation,
   loadSermons,
   loadTheme,
   saveActiveSermonId,
+  saveBibleTranslation,
   saveSermons,
   saveTheme,
 } from './services/storage';
 import type {
   BibleBook,
+  BibleTranslationId,
   BibleVerseLocation,
+  ChapterVerse,
   LinkedVerse,
   Sermon,
   SermonType,
@@ -40,8 +50,17 @@ export function App() {
   );
 
   const [books, setBooks] = useState<BibleBook[]>([]);
+  const [bibleTranslation, setBibleTranslation] = useState<BibleTranslationId>(
+    () => loadBibleTranslation(),
+  );
+  const [chapterState, setChapterState] = useState<{
+    key: string;
+    verses: ChapterVerse[];
+    error: string | null;
+  } | null>(null);
   const [bibleLoading, setBibleLoading] = useState(true);
   const [bibleError, setBibleError] = useState<string | null>(null);
+  const [chapterRetryNonce, setChapterRetryNonce] = useState(0);
 
   // Default Bible position: João 3 (index 42, chapter 3)
   const [bibleBookIndex, setBibleBookIndex] = useState(42);
@@ -72,6 +91,10 @@ export function App() {
   }, [activeSermonId]);
 
   useEffect(() => {
+    saveBibleTranslation(bibleTranslation);
+  }, [bibleTranslation]);
+
+  useEffect(() => {
     let active = true;
     loadBible()
       .then((loaded) => {
@@ -94,6 +117,50 @@ export function App() {
       active = false;
     };
   }, []);
+
+  const chapterKey =
+    books.length > 0
+      ? `${bibleTranslation}:${bibleBookIndex}:${bibleChapter}:${chapterRetryNonce}`
+      : '';
+  const isCurrentChapterReady =
+    Boolean(chapterKey) && chapterState?.key === chapterKey;
+  const chapterLoading = books.length > 0 && !isCurrentChapterReady;
+  const chapterVerses = isCurrentChapterReady
+    ? (chapterState?.verses ?? [])
+    : [];
+  const activeBibleError =
+    bibleError ?? (isCurrentChapterReady ? (chapterState?.error ?? null) : null);
+
+  useEffect(() => {
+    if (!chapterKey) return;
+    const controller = new AbortController();
+
+    loadChapterVerses(
+      bibleTranslation,
+      bibleBookIndex,
+      bibleChapter,
+      controller.signal,
+    )
+      .then((verses) => {
+        if (controller.signal.aborted) return;
+        setChapterState({ key: chapterKey, verses, error: null });
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setChapterState({
+          key: chapterKey,
+          verses: [],
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Erro ao carregar capítulo desta tradução.',
+        });
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [chapterKey, bibleTranslation, bibleBookIndex, bibleChapter]);
 
   const activeSermon = useMemo(
     () => sermons.find((s) => s.id === activeSermonId) ?? sermons[0],
@@ -143,15 +210,30 @@ export function App() {
 
   const handleToggleVerse = useCallback(
     (verse: BibleVerseLocation) => {
-      const id = makeVerseId(verse.bookIndex, verse.chapter, verse.verse);
+      const verseTranslation = verse.translation ?? bibleTranslation;
+      const id = makeVerseId(
+        verse.bookIndex,
+        verse.chapter,
+        verse.verse,
+        verseTranslation,
+      );
+      const legacyId = makeLegacyVerseId(
+        verse.bookIndex,
+        verse.chapter,
+        verse.verse,
+      );
+
       handleUpdateSermon(activeSermon.id, (prev) => {
-        const exists = prev.linkedVerses.some((v) => v.id === id);
+        const matchesTarget = (v: LinkedVerse) =>
+          v.id === id || (verseTranslation === 'ACF' && v.id === legacyId);
+        const exists = prev.linkedVerses.some(matchesTarget);
         const linkedVerses: LinkedVerse[] = exists
-          ? prev.linkedVerses.filter((v) => v.id !== id)
+          ? prev.linkedVerses.filter((v) => !matchesTarget(v))
           : [
               ...prev.linkedVerses,
               {
                 ...verse,
+                translation: verseTranslation,
                 id,
                 addedAt: new Date().toISOString(),
               },
@@ -163,14 +245,28 @@ export function App() {
         };
       });
     },
-    [activeSermon.id, handleUpdateSermon],
+    [activeSermon.id, bibleTranslation, handleUpdateSermon],
   );
 
   const handleInsertVerseIntoSermon = useCallback(
     (verse: BibleVerseLocation) => {
-      const id = makeVerseId(verse.bookIndex, verse.chapter, verse.verse);
+      const verseTranslation = verse.translation ?? bibleTranslation;
+      const id = makeVerseId(
+        verse.bookIndex,
+        verse.chapter,
+        verse.verse,
+        verseTranslation,
+      );
+      const legacyId = makeLegacyVerseId(
+        verse.bookIndex,
+        verse.chapter,
+        verse.verse,
+      );
+
       handleUpdateSermon(activeSermon.id, (prev) => {
-        const exists = prev.linkedVerses.some((v) => v.id === id);
+        const exists = prev.linkedVerses.some(
+          (v) => v.id === id || (verseTranslation === 'ACF' && v.id === legacyId),
+        );
         if (exists) return prev;
         return {
           ...prev,
@@ -178,6 +274,7 @@ export function App() {
             ...prev.linkedVerses,
             {
               ...verse,
+              translation: verseTranslation,
               id,
               addedAt: new Date().toISOString(),
             },
@@ -186,13 +283,13 @@ export function App() {
         };
       });
 
-      const quote = `“${verse.text}” (${verse.reference})`;
+      const quote = formatVerseQuote({ ...verse, translation: verseTranslation });
       setMobileTab('editor');
       requestAnimationFrame(() => {
         editorRef.current?.insertTextAtCursor(quote);
       });
     },
-    [activeSermon.id, handleUpdateSermon],
+    [activeSermon.id, bibleTranslation, handleUpdateSermon],
   );
 
   const handleRemoveLinkedVerse = useCallback(
@@ -237,6 +334,9 @@ export function App() {
 
   const handleOpenVerseInBible = useCallback(
     (verse: LinkedVerse) => {
+      if (verse.translation) {
+        setBibleTranslation(verse.translation);
+      }
       setBibleBookIndex(verse.bookIndex);
       setBibleChapter(verse.chapter);
       setHighlightedVerse(verse.verse);
@@ -347,12 +447,17 @@ export function App() {
           >
             <BiblePanel
               books={books}
-              isLoading={bibleLoading}
-              loadError={bibleError}
+              translation={bibleTranslation}
+              chapterVerses={chapterVerses}
+              isBooksLoading={bibleLoading}
+              isChapterLoading={chapterLoading}
+              loadError={activeBibleError}
               linkedVerseIds={linkedVerseIds}
               selectedBookIndex={bibleBookIndex}
               selectedChapter={bibleChapter}
               highlightedVerse={highlightedVerse}
+              onChangeTranslation={setBibleTranslation}
+              onRetryLoad={() => setChapterRetryNonce((n) => n + 1)}
               onNavigate={handleNavigateBible}
               onToggleVerse={handleToggleVerse}
               onInsertVerseIntoSermon={handleInsertVerseIntoSermon}

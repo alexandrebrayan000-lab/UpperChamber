@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   Bookmark,
@@ -6,62 +6,145 @@ import {
   ChevronLeft,
   ChevronRight,
   CornerDownLeft,
+  Loader2,
+  RefreshCw,
   Search,
+  WifiOff,
   X,
 } from 'lucide-react';
 import {
+  BIBLE_TRANSLATIONS,
   formatReference,
+  getTranslationInfo,
+  isVerseLinkedInSet,
   makeVerseId,
-  searchBible,
+  parseBibleReference,
+  searchBibleInTranslation,
 } from '../services/bible';
-import type { BibleBook, BibleVerseLocation } from '../types/sermon';
+import type {
+  BibleBook,
+  BibleSearchResult,
+  BibleTranslationId,
+  BibleVerseLocation,
+  ChapterVerse,
+} from '../types/sermon';
 
 interface BiblePanelProps {
   books: BibleBook[];
-  isLoading: boolean;
+  translation: BibleTranslationId;
+  chapterVerses: ChapterVerse[];
+  isBooksLoading: boolean;
+  isChapterLoading: boolean;
   loadError: string | null;
   linkedVerseIds: Set<string>;
   selectedBookIndex: number;
   selectedChapter: number;
   highlightedVerse: number | null;
-  onNavigate: (bookIndex: number, chapter: number, highlightVerse?: number | null) => void;
+  onChangeTranslation: (translation: BibleTranslationId) => void;
+  onRetryLoad: () => void;
+  onNavigate: (
+    bookIndex: number,
+    chapter: number,
+    highlightVerse?: number | null,
+  ) => void;
   onToggleVerse: (verse: BibleVerseLocation) => void;
   onInsertVerseIntoSermon: (verse: BibleVerseLocation) => void;
 }
 
 export function BiblePanel({
   books,
-  isLoading,
+  translation,
+  chapterVerses,
+  isBooksLoading,
+  isChapterLoading,
   loadError,
   linkedVerseIds,
   selectedBookIndex,
   selectedChapter,
   highlightedVerse,
+  onChangeTranslation,
+  onRetryLoad,
   onNavigate,
   onToggleVerse,
   onInsertVerseIntoSermon,
 }: BiblePanelProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchState, setSearchState] = useState<{
+    key: string;
+    results: BibleSearchResult | null;
+    error: string | null;
+  } | null>(null);
   const verseListRef = useRef<HTMLDivElement | null>(null);
 
   const currentBook = books[selectedBookIndex];
   const chapterCount = currentBook?.chapters.length ?? 0;
-  const chapterVerses = currentBook?.chapters[selectedChapter - 1] ?? [];
-
-  const searchResults = useMemo(() => {
-    if (!books.length || !searchQuery.trim()) return null;
-    return searchBible(searchQuery, books, 60);
-  }, [books, searchQuery]);
+  const translationInfo = getTranslationInfo(translation);
+  const trimmedSearch = searchQuery.trim();
+  const searchKey =
+    books.length > 0 && trimmedSearch
+      ? `${translation}::${trimmedSearch}`
+      : '';
+  const isSearchActive = trimmedSearch.length > 0;
+  const isSearchReady = Boolean(searchKey) && searchState?.key === searchKey;
+  const searchLoading = Boolean(searchKey) && !isSearchReady;
+  const searchResults = isSearchReady ? (searchState?.results ?? null) : null;
+  const searchError = isSearchReady ? (searchState?.error ?? null) : null;
 
   useEffect(() => {
-    if (!highlightedVerse || searchResults) return;
+    if (!searchKey) return;
+
+    const controller = new AbortController();
+    const isRefMatch = Boolean(parseBibleReference(trimmedSearch, books));
+    const delay =
+      isRefMatch || translationInfo.source === 'local' ? 40 : 280;
+
+    const timer = window.setTimeout(() => {
+      searchBibleInTranslation(
+        trimmedSearch,
+        books,
+        translation,
+        60,
+        controller.signal,
+      )
+        .then((res) => {
+          if (controller.signal.aborted) return;
+          setSearchState({ key: searchKey, results: res, error: null });
+        })
+        .catch((err: unknown) => {
+          if (controller.signal.aborted) return;
+          setSearchState({
+            key: searchKey,
+            results: null,
+            error:
+              err instanceof Error
+                ? err.message
+                : 'Não foi possível concluir a busca nesta tradução.',
+          });
+        });
+    }, delay);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [books, searchKey, trimmedSearch, translation, translationInfo.source]);
+
+  useEffect(() => {
+    if (!highlightedVerse || isSearchActive || isChapterLoading) return;
     const el = verseListRef.current?.querySelector(
       `[data-verse="${highlightedVerse}"]`,
     );
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
-  }, [highlightedVerse, selectedBookIndex, selectedChapter, searchResults]);
+  }, [
+    highlightedVerse,
+    selectedBookIndex,
+    selectedChapter,
+    isSearchActive,
+    isChapterLoading,
+    chapterVerses.length,
+  ]);
 
   const handleBookChange = (newIndex: number) => {
     onNavigate(newIndex, 1, null);
@@ -97,9 +180,25 @@ export function BiblePanel({
             <BookOpen size={17} className="bible-title-icon" />
             <div>
               <h2>Bíblia Sagrada</h2>
-              <span className="bible-subtitle">Almeida Corrigida Fiel (ACF)</span>
+              <span className="bible-subtitle">{translationInfo.fullName}</span>
             </div>
           </div>
+
+          <select
+            className="bible-translation-select"
+            value={translation}
+            onChange={(e) =>
+              onChangeTranslation(e.target.value as BibleTranslationId)
+            }
+            aria-label="Selecionar tradução da Bíblia"
+            title={`Tradução: ${translationInfo.fullName}`}
+          >
+            {BIBLE_TRANSLATIONS.map((item) => (
+              <option key={item.id} value={item.id} title={item.fullName}>
+                {item.label}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="search-input-wrap">
@@ -124,7 +223,7 @@ export function BiblePanel({
           )}
         </div>
 
-        {!searchResults && books.length > 0 && (
+        {!isSearchActive && books.length > 0 && (
           <div className="bible-nav-row">
             <select
               className="bible-select bible-book-select"
@@ -163,7 +262,9 @@ export function BiblePanel({
               <select
                 className="bible-select bible-chapter-select"
                 value={selectedChapter}
-                onChange={(e) => onNavigate(selectedBookIndex, Number(e.target.value), null)}
+                onChange={(e) =>
+                  onNavigate(selectedBookIndex, Number(e.target.value), null)
+                }
                 aria-label="Selecionar capítulo"
               >
                 {Array.from({ length: chapterCount }, (_, idx) => idx + 1).map(
@@ -194,100 +295,173 @@ export function BiblePanel({
       </div>
 
       <div className="bible-body" ref={verseListRef}>
-        {isLoading ? (
-          <div className="bible-status-box">Carregando texto bíblico...</div>
-        ) : loadError ? (
-          <div className="bible-status-box is-error">{loadError}</div>
-        ) : searchResults ? (
-          <div className="bible-search-results">
-            <div className="search-meta-bar">
-              <span>
-                {searchResults.verses.length === 0
-                  ? 'Nenhum versículo encontrado.'
-                  : searchResults.matchedReference
-                    ? `Referência: ${books[searchResults.matchedReference.bookIndex].name} ${searchResults.matchedReference.chapter}`
-                    : `${searchResults.verses.length}${searchResults.verses.length === 60 ? '+' : ''} resultados encontrados`}
-              </span>
-              {searchResults.matchedReference && (
+        {isBooksLoading ? (
+          <div className="bible-status-box">
+            <Loader2 size={18} className="spin-icon" />
+            <span>Carregando texto bíblico...</span>
+          </div>
+        ) : isSearchActive ? (
+          searchLoading ? (
+            <div className="bible-status-box">
+              <Loader2 size={18} className="spin-icon" />
+              <span>Buscando em {translationInfo.label}...</span>
+            </div>
+          ) : searchError ? (
+            <div className="bible-status-box is-error">
+              <WifiOff size={18} />
+              <span>{searchError}</span>
+              {translation !== 'ACF' && (
                 <button
                   type="button"
-                  className="btn-link-sm"
-                  onClick={() => {
-                    const ref = searchResults.matchedReference!;
-                    setSearchQuery('');
-                    onNavigate(ref.bookIndex, ref.chapter, ref.verseStart ?? null);
-                  }}
+                  className="btn-fallback-offline"
+                  onClick={() => onChangeTranslation('ACF')}
                 >
-                  Abrir capítulo completo
+                  Usar ACF Offline
                 </button>
               )}
             </div>
+          ) : searchResults ? (
+            <div className="bible-search-results">
+              <div className="search-meta-bar">
+                <span>
+                  {searchResults.verses.length === 0
+                    ? `Nenhum versículo encontrado em ${translationInfo.label}.`
+                    : searchResults.matchedReference
+                      ? `${books[searchResults.matchedReference.bookIndex].name} ${searchResults.matchedReference.chapter} · ${translationInfo.label}`
+                      : `${searchResults.verses.length}${searchResults.verses.length === 60 ? '+' : ''} resultados · ${translationInfo.label}`}
+                </span>
+                {searchResults.matchedReference && (
+                  <button
+                    type="button"
+                    className="btn-link-sm"
+                    onClick={() => {
+                      const ref = searchResults.matchedReference!;
+                      setSearchQuery('');
+                      onNavigate(
+                        ref.bookIndex,
+                        ref.chapter,
+                        ref.verseStart ?? null,
+                      );
+                    }}
+                  >
+                    Abrir capítulo completo
+                  </button>
+                )}
+              </div>
 
-            {searchResults.verses.map((v) => {
-              const id = makeVerseId(v.bookIndex, v.chapter, v.verse);
-              const isLinked = linkedVerseIds.has(id);
+              {searchResults.verses.map((v) => {
+                const verseTranslation = v.translation ?? translation;
+                const id = makeVerseId(
+                  v.bookIndex,
+                  v.chapter,
+                  v.verse,
+                  verseTranslation,
+                );
+                const isLinked = isVerseLinkedInSet(
+                  linkedVerseIds,
+                  v.bookIndex,
+                  v.chapter,
+                  v.verse,
+                  verseTranslation,
+                );
 
-              return (
-                <div
-                  key={id}
-                  className={`verse-card ${isLinked ? 'is-marked' : ''}`}
-                >
-                  <div className="verse-card-head">
-                    <button
-                      type="button"
-                      className="verse-ref-jump"
-                      onClick={() => {
-                        setSearchQuery('');
-                        onNavigate(v.bookIndex, v.chapter, v.verse);
-                      }}
-                      title="Abrir este capítulo na Bíblia"
-                    >
-                      {v.reference}
-                    </button>
-                    <div className="verse-card-actions">
+                return (
+                  <div
+                    key={id}
+                    className={`verse-card ${isLinked ? 'is-marked' : ''}`}
+                  >
+                    <div className="verse-card-head">
                       <button
                         type="button"
-                        className={`verse-action-pill ${isLinked ? 'is-active' : ''}`}
-                        onClick={() => onToggleVerse(v)}
-                        title={
-                          isLinked
-                            ? 'Desmarcar do sermão'
-                            : 'Marcar para aparecer no sermão'
-                        }
+                        className="verse-ref-jump"
+                        onClick={() => {
+                          setSearchQuery('');
+                          onNavigate(v.bookIndex, v.chapter, v.verse);
+                        }}
+                        title="Abrir este capítulo na Bíblia"
                       >
-                        {isLinked ? (
-                          <>
-                            <BookmarkCheck size={13} />
-                            No sermão
-                          </>
-                        ) : (
-                          <>
-                            <Bookmark size={13} />
-                            Marcar
-                          </>
-                        )}
+                        {v.reference}
                       </button>
-                      <button
-                        type="button"
-                        className="verse-action-pill"
-                        onClick={() => onInsertVerseIntoSermon(v)}
-                        title="Citar no texto do sermão e marcar"
-                      >
-                        <CornerDownLeft size={13} />
-                        Citar
-                      </button>
+                      <div className="verse-card-actions">
+                        <button
+                          type="button"
+                          className={`verse-action-pill ${isLinked ? 'is-active' : ''}`}
+                          onClick={() => onToggleVerse(v)}
+                          title={
+                            isLinked
+                              ? 'Desmarcar do sermão'
+                              : 'Marcar para aparecer no sermão'
+                          }
+                        >
+                          {isLinked ? (
+                            <>
+                              <BookmarkCheck size={13} />
+                              No sermão
+                            </>
+                          ) : (
+                            <>
+                              <Bookmark size={13} />
+                              Marcar
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          className="verse-action-pill"
+                          onClick={() => onInsertVerseIntoSermon(v)}
+                          title="Citar no texto do sermão e marcar"
+                        >
+                          <CornerDownLeft size={13} />
+                          Citar
+                        </button>
+                      </div>
                     </div>
+                    <p className="verse-text">{v.text}</p>
                   </div>
-                  <p className="verse-text">{v.text}</p>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
+          ) : null
+        ) : isChapterLoading ? (
+          <div className="bible-status-box">
+            <Loader2 size={18} className="spin-icon" />
+            <span>
+              Carregando {currentBook?.name ?? 'capítulo'} {selectedChapter} (
+              {translationInfo.label})...
+            </span>
+          </div>
+        ) : loadError ? (
+          <div className="bible-status-box is-error">
+            <WifiOff size={18} />
+            <span>{loadError}</span>
+            <div className="bible-error-actions">
+              <button
+                type="button"
+                className="btn-fallback-offline"
+                onClick={onRetryLoad}
+              >
+                <RefreshCw size={13} />
+                Tentar novamente
+              </button>
+              {translation !== 'ACF' && (
+                <button
+                  type="button"
+                  className="btn-fallback-offline is-primary"
+                  onClick={() => onChangeTranslation('ACF')}
+                >
+                  Usar ACF Offline
+                </button>
+              )}
+            </div>
           </div>
         ) : currentBook ? (
           <div className="bible-chapter-view">
             <div className="chapter-heading">
               <h3>
-                {currentBook.name} {selectedChapter}
+                {currentBook.name} {selectedChapter}{' '}
+                <span className="chapter-translation-tag">
+                  {translationInfo.label}
+                </span>
               </h3>
               <span className="chapter-hint">
                 Clique em “Marcar” para vincular ao sermão
@@ -295,10 +469,20 @@ export function BiblePanel({
             </div>
 
             <div className="chapter-verses">
-              {chapterVerses.map((text, idx) => {
-                const verseNum = idx + 1;
-                const id = makeVerseId(selectedBookIndex, selectedChapter, verseNum);
-                const isLinked = linkedVerseIds.has(id);
+              {chapterVerses.map(({ verse: verseNum, text }) => {
+                const id = makeVerseId(
+                  selectedBookIndex,
+                  selectedChapter,
+                  verseNum,
+                  translation,
+                );
+                const isLinked = isVerseLinkedInSet(
+                  linkedVerseIds,
+                  selectedBookIndex,
+                  selectedChapter,
+                  verseNum,
+                  translation,
+                );
                 const isHighlighted = highlightedVerse === verseNum;
                 const location: BibleVerseLocation = {
                   bookIndex: selectedBookIndex,
@@ -312,6 +496,7 @@ export function BiblePanel({
                     selectedChapter,
                     verseNum,
                   ),
+                  translation,
                 };
 
                 return (

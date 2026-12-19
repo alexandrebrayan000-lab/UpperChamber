@@ -802,6 +802,17 @@ select {
   color: var(--ink-secondary);
 }
 
+.linked-verse-translation {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--bg-surface);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-strong);
+}
+
 .linked-verse-footer {
   margin-top: 10px;
   padding-top: 8px;
@@ -850,6 +861,27 @@ select {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
+}
+
+.bible-translation-select {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.14s, background 0.14s;
+}
+
+.bible-translation-select:hover,
+.bible-translation-select:focus {
+  border-color: var(--accent);
 }
 
 .bible-title-group {
@@ -942,7 +974,12 @@ select {
 }
 
 .bible-status-box {
-  padding: 24px 12px;
+  padding: 28px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   text-align: center;
   font-size: 0.88rem;
   color: var(--ink-secondary);
@@ -950,6 +987,71 @@ select {
 
 .bible-status-box.is-error {
   color: var(--danger);
+}
+
+.bible-error-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.btn-fallback-offline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-fallback-offline:hover {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.btn-fallback-offline.is-primary {
+  background: var(--accent);
+  border-color: var(--accent-strong);
+  color: #fff;
+}
+
+.btn-fallback-offline.is-primary:hover {
+  color: #fff;
+  opacity: 0.94;
+}
+
+.spin-icon {
+  color: var(--accent);
+  animation: uc-spin 0.9s linear infinite;
+}
+
+@keyframes uc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.chapter-translation-tag {
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  font-family: var(--sans);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--accent-strong);
 }
 
 .chapter-heading {
