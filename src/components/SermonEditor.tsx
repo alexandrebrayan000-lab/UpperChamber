@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useVoiceDictation } from '../hooks/useVoiceDictation';
 import { formatVerseQuote, getTranslationInfo } from '../services/bible';
+import type { CloudSyncStatus } from './AuthModal';
 import type { LinkedVerse, Sermon, SermonType } from '../types/sermon';
 
 const SERMON_TYPE_TITLES: Record<SermonType, string> = {
@@ -35,6 +36,7 @@ export interface SermonEditorHandle {
 
 interface SermonEditorProps {
   sermon: Sermon;
+  syncStatus?: CloudSyncStatus;
   onUpdateSermon: (
     sermonId: string,
     updater: (prev: Sermon) => Sermon,
@@ -48,6 +50,7 @@ export const SermonEditor = forwardRef<SermonEditorHandle, SermonEditorProps>(
   function SermonEditor(
     {
       sermon,
+      syncStatus = 'local',
       onUpdateSermon,
       onOpenVerseInBible,
       onRemoveLinkedVerse,
@@ -180,7 +183,17 @@ export const SermonEditor = forwardRef<SermonEditorHandle, SermonEditorProps>(
               <span className="hide-sm">· ~{stats.minutes} min de fala</span>
             )}
             <span className="save-status">
-              · Salvo<span className="hide-sm"> automaticamente</span>
+              {syncStatus === 'syncing' ? (
+                '· Salvando na nuvem...'
+              ) : syncStatus === 'synced' ? (
+                '· Salvo na nuvem'
+              ) : syncStatus === 'error' ? (
+                '· Salvo local (sem nuvem)'
+              ) : (
+                <>
+                  · Salvo<span className="hide-sm"> automaticamente</span>
+                </>
+              )}
             </span>
           </div>
 

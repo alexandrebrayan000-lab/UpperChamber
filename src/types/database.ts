@@ -1,15 +1,15 @@
 import type { BibleTranslationId, SermonType, ThemeMode } from './sermon';
 
-export interface ProfileRow {
+export type ProfileRow = {
   id: string;
   display_name: string | null;
   preferred_theme: ThemeMode;
   preferred_translation: BibleTranslationId;
   created_at: string;
   updated_at: string;
-}
+};
 
-export interface SermonRow {
+export type SermonRow = {
   id: string;
   user_id: string;
   type: SermonType | null;
@@ -19,9 +19,9 @@ export interface SermonRow {
   deleted_at: string | null;
   created_at: string;
   updated_at: string;
-}
+};
 
-export interface SermonVerseRow {
+export type SermonVerseRow = {
   id: string;
   sermon_id: string;
   user_id: string;
@@ -35,9 +35,9 @@ export interface SermonVerseRow {
   verse_text: string;
   reference: string;
   added_at: string;
-}
+};
 
-export interface Database {
+export type Database = {
   public: {
     Tables: {
       profiles: {
@@ -108,4 +108,4 @@ export interface Database {
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };
-}
+};

@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { User } from '@supabase/supabase-js';
 import {
   BookOpen,
+  Cloud,
+  CloudAlert,
   Feather,
+  Loader2,
   Moon,
   PanelLeft,
   PanelRight,
   Sun,
+  User as UserIcon,
 } from 'lucide-react';
+import { AuthModal, type CloudSyncStatus } from './components/AuthModal';
 import { BiblePanel } from './components/BiblePanel';
 import { NewSermonModal } from './components/NewSermonModal';
 import {
@@ -14,6 +20,7 @@ import {
   type SermonEditorHandle,
 } from './components/SermonEditor';
 import { SermonListSidebar } from './components/SermonListSidebar';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
 import {
   formatVerseQuote,
   loadBible,
@@ -21,6 +28,12 @@ import {
   makeLegacyVerseId,
   makeVerseId,
 } from './services/bible';
+import {
+  hydrateAndMigrateUserData,
+  softDeleteSermonInCloud,
+  syncSermonToCloud,
+  updateProfilePreferences,
+} from './services/cloudSync';
 import {
   createEmptySermon,
   loadActiveSermonId,
@@ -73,9 +86,39 @@ export function App() {
   const [showBible, setShowBible] = useState(true);
   const [mobileTab, setMobileTab] = useState<'editor' | 'bible'>('editor');
   const [showNewSermonModal, setShowNewSermonModal] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
 
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [profileName, setProfileName] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('local');
+  const [syncError, setSyncError] = useState<string | null>(null);
+
   const editorRef = useRef<SermonEditorHandle | null>(null);
+  const sermonsRef = useRef(sermons);
+  const themeRef = useRef(theme);
+  const translationRef = useRef(bibleTranslation);
+  const authUserRef = useRef<User | null>(null);
+  const hydratedUserIdRef = useRef<string | null>(null);
+  const dirtySermonIdsRef = useRef<Set<string>>(new Set());
+  const syncTimerRef = useRef<number | null>(null);
+  const prefsTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    sermonsRef.current = sermons;
+  }, [sermons]);
+
+  useEffect(() => {
+    themeRef.current = theme;
+  }, [theme]);
+
+  useEffect(() => {
+    translationRef.current = bibleTranslation;
+  }, [bibleTranslation]);
+
+  useEffect(() => {
+    authUserRef.current = authUser;
+  }, [authUser]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -93,6 +136,173 @@ export function App() {
   useEffect(() => {
     saveBibleTranslation(bibleTranslation);
   }, [bibleTranslation]);
+
+  const flushDirtySermons = useCallback(async (userId: string) => {
+    const ids = Array.from(dirtySermonIdsRef.current);
+    if (ids.length === 0) return;
+
+    dirtySermonIdsRef.current.clear();
+    const targets = sermonsRef.current.filter((s) => ids.includes(s.id));
+    if (targets.length === 0) return;
+
+    setSyncStatus('syncing');
+    setSyncError(null);
+
+    try {
+      await Promise.all(targets.map((s) => syncSermonToCloud(userId, s)));
+      if (
+        authUserRef.current?.id === userId &&
+        dirtySermonIdsRef.current.size === 0
+      ) {
+        setSyncStatus('synced');
+      }
+    } catch (err: unknown) {
+      for (const id of ids) {
+        dirtySermonIdsRef.current.add(id);
+      }
+      if (authUserRef.current?.id === userId) {
+        setSyncStatus('error');
+        setSyncError(
+          err instanceof Error
+            ? err.message
+            : 'Não foi possível sincronizar com a nuvem.',
+        );
+      }
+    }
+  }, []);
+
+  const scheduleSermonSync = useCallback(
+    (sermonId: string, delayMs = 900) => {
+      const user = authUserRef.current;
+      if (!user || !isSupabaseConfigured) return;
+
+      dirtySermonIdsRef.current.add(sermonId);
+      setSyncStatus('syncing');
+      setSyncError(null);
+
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+      }
+
+      syncTimerRef.current = window.setTimeout(() => {
+        syncTimerRef.current = null;
+        if (authUserRef.current?.id === user.id) {
+          void flushDirtySermons(user.id);
+        }
+      }, delayMs);
+    },
+    [flushDirtySermons],
+  );
+
+  const hydrateCloudSession = useCallback(async (user: User) => {
+    setSyncStatus('syncing');
+    setSyncError(null);
+
+    try {
+      const result = await hydrateAndMigrateUserData(
+        user.id,
+        sermonsRef.current,
+        {
+          theme: themeRef.current,
+          translation: translationRef.current,
+        },
+      );
+
+      if (authUserRef.current?.id !== user.id) return;
+
+      setSermons(result.sermons);
+      setActiveSermonId((prevId) =>
+        result.sermons.some((s) => s.id === prevId)
+          ? prevId
+          : result.sermons[0].id,
+      );
+
+      if (result.profile) {
+        setProfileName(result.profile.display_name);
+        setTheme(result.profile.preferred_theme);
+        setBibleTranslation(result.profile.preferred_translation);
+      }
+
+      setSyncStatus('synced');
+    } catch (err: unknown) {
+      if (authUserRef.current?.id !== user.id) return;
+      setSyncStatus('error');
+      setSyncError(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao carregar seus sermões na nuvem.',
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) return;
+    let mounted = true;
+
+    const applySessionUser = (user: User | null) => {
+      if (!mounted) return;
+      setAuthUser(user);
+      authUserRef.current = user;
+
+      if (!user) {
+        hydratedUserIdRef.current = null;
+        dirtySermonIdsRef.current.clear();
+        if (syncTimerRef.current !== null) {
+          window.clearTimeout(syncTimerRef.current);
+          syncTimerRef.current = null;
+        }
+        setProfileName(null);
+        setSyncStatus('local');
+        setSyncError(null);
+        return;
+      }
+
+      if (hydratedUserIdRef.current !== user.id) {
+        hydratedUserIdRef.current = user.id;
+        void hydrateCloudSession(user);
+      }
+    };
+
+    void supabase.auth.getSession().then(({ data }) => {
+      applySessionUser(data.session?.user ?? null);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      applySessionUser(session?.user ?? null);
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+      }
+      if (prefsTimerRef.current !== null) {
+        window.clearTimeout(prefsTimerRef.current);
+      }
+    };
+  }, [hydrateCloudSession]);
+
+  useEffect(() => {
+    if (!authUser || hydratedUserIdRef.current !== authUser.id) return;
+
+    if (prefsTimerRef.current !== null) {
+      window.clearTimeout(prefsTimerRef.current);
+    }
+
+    const userId = authUser.id;
+    prefsTimerRef.current = window.setTimeout(() => {
+      prefsTimerRef.current = null;
+      void updateProfilePreferences(userId, {
+        preferred_theme: theme,
+        preferred_translation: bibleTranslation,
+      }).catch(() => {
+        // Non-blocking preference sync
+      });
+    }, 600);
+  }, [authUser, theme, bibleTranslation]);
 
   useEffect(() => {
     let active = true;
@@ -177,8 +387,9 @@ export function App() {
       setSermons((prevList) =>
         prevList.map((s) => (s.id === sermonId ? updater(s) : s)),
       );
+      scheduleSermonSync(sermonId);
     },
-    [],
+    [scheduleSermonSync],
   );
 
   const handleCreateSermonByType = (type: SermonType) => {
@@ -190,6 +401,7 @@ export function App() {
     const newSermon = createEmptySermon(titleMap[type], type);
     setSermons((prev) => [newSermon, ...prev]);
     setActiveSermonId(newSermon.id);
+    scheduleSermonSync(newSermon.id, 250);
     setShowNewSermonModal(false);
     setMobileTab('editor');
     if (typeof window !== 'undefined' && window.innerWidth < 960) {
@@ -198,6 +410,7 @@ export function App() {
   };
 
   const handleDeleteSermon = (id: string) => {
+    dirtySermonIdsRef.current.delete(id);
     setSermons((prev) => {
       if (prev.length <= 1) return prev;
       const next = prev.filter((s) => s.id !== id);
@@ -206,7 +419,50 @@ export function App() {
       }
       return next;
     });
+
+    if (authUser) {
+      setSyncStatus('syncing');
+      void softDeleteSermonInCloud(authUser.id, id)
+        .then(() => {
+          if (
+            authUserRef.current?.id === authUser.id &&
+            dirtySermonIdsRef.current.size === 0
+          ) {
+            setSyncStatus('synced');
+          }
+        })
+        .catch((err: unknown) => {
+          if (authUserRef.current?.id === authUser.id) {
+            setSyncStatus('error');
+            setSyncError(
+              err instanceof Error
+                ? err.message
+                : 'Erro ao excluir sermão na nuvem.',
+            );
+          }
+        });
+    }
   };
+
+  const handleForceSync = useCallback(async () => {
+    const user = authUserRef.current;
+    if (!user) return;
+    await flushDirtySermons(user.id);
+    await hydrateCloudSession(user);
+  }, [flushDirtySermons, hydrateCloudSession]);
+
+  const handleSignOut = useCallback(async () => {
+    if (!supabase) return;
+    if (authUserRef.current) {
+      await flushDirtySermons(authUserRef.current.id);
+    }
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
+
+    const freshStarter = createEmptySermon('Meu Primeiro Sermão');
+    setSermons([freshStarter]);
+    setActiveSermonId(freshStarter.id);
+  }, [flushDirtySermons]);
 
   const handleToggleVerse = useCallback(
     (verse: BibleVerseLocation) => {
@@ -368,6 +624,44 @@ export function App() {
         </div>
 
         <div className="topbar-right">
+          {isSupabaseConfigured && (
+            <button
+              type="button"
+              className={`topbar-toggle topbar-account-btn ${authUser ? 'is-connected' : ''} ${syncStatus === 'error' ? 'is-error' : ''}`}
+              onClick={() => setShowAuthModal(true)}
+              title={
+                authUser
+                  ? `Conta conectada: ${profileName || authUser.email}`
+                  : 'Entrar ou criar conta para salvar na nuvem'
+              }
+              aria-label={authUser ? 'Abrir conta na nuvem' : 'Entrar na conta'}
+            >
+              {!authUser ? (
+                <>
+                  <UserIcon size={15} />
+                  <span>Entrar</span>
+                </>
+              ) : syncStatus === 'syncing' ? (
+                <>
+                  <Loader2 size={15} className="spin-icon" />
+                  <span className="hide-sm">Sincronizando</span>
+                </>
+              ) : syncStatus === 'error' ? (
+                <>
+                  <CloudAlert size={15} />
+                  <span className="hide-sm">Erro nuvem</span>
+                </>
+              ) : (
+                <>
+                  <Cloud size={15} />
+                  <span className="hide-sm">
+                    {profileName || authUser.email?.split('@')[0] || 'Conta'}
+                  </span>
+                </>
+              )}
+            </button>
+          )}
+
           <button
             type="button"
             className="topbar-toggle topbar-icon-only"
@@ -434,6 +728,7 @@ export function App() {
           <SermonEditor
             ref={editorRef}
             sermon={activeSermon}
+            syncStatus={syncStatus}
             onUpdateSermon={handleUpdateSermon}
             onOpenVerseInBible={handleOpenVerseInBible}
             onRemoveLinkedVerse={handleRemoveLinkedVerse}
@@ -495,6 +790,19 @@ export function App() {
         isOpen={showNewSermonModal}
         onClose={() => setShowNewSermonModal(false)}
         onSelectType={handleCreateSermonByType}
+      />
+
+      <AuthModal
+        isOpen={showAuthModal}
+        user={authUser}
+        displayName={profileName}
+        syncStatus={syncStatus}
+        syncError={syncError}
+        onClose={() => setShowAuthModal(false)}
+        onForceSync={() => {
+          void handleForceSync();
+        }}
+        onSignOut={handleSignOut}
       />
     </div>
   );
