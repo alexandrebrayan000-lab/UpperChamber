@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { AuthModal, type CloudSyncStatus } from './components/AuthModal';
 import { BiblePanel } from './components/BiblePanel';
+import { EntryScreen } from './components/EntryScreen';
 import { NewSermonModal } from './components/NewSermonModal';
 import {
   SermonEditor,
@@ -90,6 +91,9 @@ export function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
 
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authChecking, setAuthChecking] = useState(() => Boolean(supabase));
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [localGuestMode, setLocalGuestMode] = useState(false);
   const [profileName, setProfileName] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('local');
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -264,13 +268,22 @@ export function App() {
     };
 
     void supabase.auth.getSession().then(({ data }) => {
+      if (!mounted) return;
       applySessionUser(data.session?.user ?? null);
+      setAuthChecking(false);
     });
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!mounted) return;
+      if (event === 'PASSWORD_RECOVERY') {
+        setRecoveryMode(true);
+      } else if (event === 'SIGNED_IN') {
+        setLocalGuestMode(false);
+      }
       applySessionUser(session?.user ?? null);
+      setAuthChecking(false);
     });
 
     return () => {
@@ -462,6 +475,8 @@ export function App() {
     const freshStarter = createEmptySermon('Meu Primeiro Sermão');
     setSermons([freshStarter]);
     setActiveSermonId(freshStarter.id);
+    setRecoveryMode(false);
+    setLocalGuestMode(false);
   }, [flushDirtySermons]);
 
   const handleToggleVerse = useCallback(
@@ -602,6 +617,37 @@ export function App() {
     [],
   );
 
+  if (authChecking) {
+    return (
+      <div className="entry-loading-screen">
+        <div className="entry-loading-card">
+          <Feather size={24} className="brand-icon" />
+          <span className="brand-name">UpperChamber</span>
+          <Loader2 size={18} className="spin-icon" />
+        </div>
+      </div>
+    );
+  }
+
+  if (recoveryMode || (!authUser && !localGuestMode)) {
+    return (
+      <EntryScreen
+        theme={theme}
+        initialMode={recoveryMode ? 'recovery' : 'signin'}
+        onToggleTheme={() =>
+          setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))
+        }
+        onContinueLocal={() => {
+          setRecoveryMode(false);
+          setLocalGuestMode(true);
+        }}
+        onRecoveryComplete={() => {
+          setRecoveryMode(false);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -624,43 +670,41 @@ export function App() {
         </div>
 
         <div className="topbar-right">
-          {isSupabaseConfigured && (
-            <button
-              type="button"
-              className={`topbar-toggle topbar-account-btn ${authUser ? 'is-connected' : ''} ${syncStatus === 'error' ? 'is-error' : ''}`}
-              onClick={() => setShowAuthModal(true)}
-              title={
-                authUser
-                  ? `Conta conectada: ${profileName || authUser.email}`
-                  : 'Entrar ou criar conta para salvar na nuvem'
-              }
-              aria-label={authUser ? 'Abrir conta na nuvem' : 'Entrar na conta'}
-            >
-              {!authUser ? (
-                <>
-                  <UserIcon size={15} />
-                  <span>Entrar</span>
-                </>
-              ) : syncStatus === 'syncing' ? (
-                <>
-                  <Loader2 size={15} className="spin-icon" />
-                  <span className="hide-sm">Sincronizando</span>
-                </>
-              ) : syncStatus === 'error' ? (
-                <>
-                  <CloudAlert size={15} />
-                  <span className="hide-sm">Erro nuvem</span>
-                </>
-              ) : (
-                <>
-                  <Cloud size={15} />
-                  <span className="hide-sm">
-                    {profileName || authUser.email?.split('@')[0] || 'Conta'}
-                  </span>
-                </>
-              )}
-            </button>
-          )}
+          <button
+            type="button"
+            className={`topbar-toggle topbar-account-btn ${authUser ? 'is-connected' : ''} ${syncStatus === 'error' ? 'is-error' : ''}`}
+            onClick={() => setShowAuthModal(true)}
+            title={
+              authUser
+                ? `Conta conectada: ${profileName || authUser.email}`
+                : 'Entrar ou criar conta para salvar na nuvem'
+            }
+            aria-label={authUser ? 'Abrir conta na nuvem' : 'Entrar na conta'}
+          >
+            {!authUser ? (
+              <>
+                <UserIcon size={15} />
+                <span>Entrar</span>
+              </>
+            ) : syncStatus === 'syncing' ? (
+              <>
+                <Loader2 size={15} className="spin-icon" />
+                <span className="hide-sm">Sincronizando</span>
+              </>
+            ) : syncStatus === 'error' ? (
+              <>
+                <CloudAlert size={15} />
+                <span className="hide-sm">Erro nuvem</span>
+              </>
+            ) : (
+              <>
+                <Cloud size={15} />
+                <span className="hide-sm">
+                  {profileName || authUser.email?.split('@')[0] || 'Conta'}
+                </span>
+              </>
+            )}
+          </button>
 
           <button
             type="button"

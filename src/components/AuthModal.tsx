@@ -1,8 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
+  Check,
   Cloud,
   CloudAlert,
+  Eye,
+  EyeOff,
+  KeyRound,
   Loader2,
   LogIn,
   LogOut,
@@ -28,6 +32,8 @@ interface AuthModalProps {
 
 type AuthMode = 'signin' | 'signup' | 'reset';
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 function translateAuthError(message: string): string {
   const lower = message.toLowerCase();
   if (lower.includes('invalid login credentials')) {
@@ -41,6 +47,9 @@ function translateAuthError(message: string): string {
   }
   if (lower.includes('password should be at least')) {
     return 'A senha precisa ter pelo menos 6 caracteres.';
+  }
+  if (lower.includes('new password should be different')) {
+    return 'A nova senha precisa ser diferente da senha atual.';
   }
   if (lower.includes('unable to validate email address')) {
     return 'Digite um endereço de e-mail válido.';
@@ -65,6 +74,14 @@ export function AuthModal({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
+  const [showChangePassword, setShowChangePassword] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
@@ -88,6 +105,9 @@ export function AuthModal({
   const switchMode = (nextMode: AuthMode) => {
     setMode(nextMode);
     resetMessages();
+    setPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -97,9 +117,9 @@ export function AuthModal({
       return;
     }
 
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail) {
-      setErrorMsg('Informe seu e-mail.');
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!EMAIL_REGEX.test(trimmedEmail)) {
+      setErrorMsg('Informe um e-mail válido.');
       return;
     }
 
@@ -110,13 +130,11 @@ export function AuthModal({
       if (mode === 'reset') {
         const { error } = await supabase.auth.resetPasswordForEmail(
           trimmedEmail,
-          {
-            redirectTo: window.location.origin,
-          },
+          { redirectTo: window.location.origin },
         );
         if (error) throw error;
         setInfoMsg(
-          'Enviamos um link de redefinição de senha para o seu e-mail.',
+          `Enviamos um link de redefinição de senha para ${trimmedEmail}.`,
         );
         return;
       }
@@ -133,6 +151,11 @@ export function AuthModal({
         });
         if (error) throw error;
         onClose();
+        return;
+      }
+
+      if (password !== confirmPassword) {
+        setErrorMsg('As senhas digitadas não coincidem.');
         return;
       }
 
@@ -154,6 +177,8 @@ export function AuthModal({
           'Conta criada! Enviamos um link de confirmação para o seu e-mail. Confirme por lá e depois clique em Entrar.',
         );
         setMode('signin');
+        setPassword('');
+        setConfirmPassword('');
       }
     } catch (err: unknown) {
       const msg =
@@ -164,9 +189,42 @@ export function AuthModal({
     }
   };
 
+  const handleUpdatePassword = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!supabase) return;
+    resetMessages();
+
+    if (newPassword.length < 6) {
+      setErrorMsg('A nova senha deve ter pelo menos 6 caracteres.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setErrorMsg('As duas senhas precisam ser iguais.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+      if (error) throw error;
+      setInfoMsg('Senha atualizada com sucesso!');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setShowChangePassword(false);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : 'Erro ao atualizar a senha.';
+      setErrorMsg(translateAuthError(msg));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleSignOutClick = async () => {
     setSubmitting(true);
-    setErrorMsg(null);
+    resetMessages();
     try {
       await onSignOut();
       onClose();
@@ -270,11 +328,102 @@ export function AuthModal({
               </button>
             </div>
 
+            {showChangePassword && (
+              <form className="auth-form account-password-box" onSubmit={handleUpdatePassword}>
+                <div className="auth-field">
+                  <span>Nova senha</span>
+                  <div className="auth-input-wrap">
+                    <input
+                      type={showNewPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      className="has-trailing-btn"
+                      placeholder="Mínimo 6 caracteres"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      autoComplete="new-password"
+                    />
+                    <button
+                      type="button"
+                      className="auth-eye-btn"
+                      onClick={() => setShowNewPassword((prev) => !prev)}
+                      aria-label={
+                        showNewPassword ? 'Ocultar senha' : 'Mostrar senha'
+                      }
+                    >
+                      {showNewPassword ? (
+                        <EyeOff size={15} />
+                      ) : (
+                        <Eye size={15} />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <label className="auth-field">
+                  <span>Confirmar nova senha</span>
+                  <input
+                    type={showNewPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    placeholder="Repita a nova senha"
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    autoComplete="new-password"
+                  />
+                </label>
+
+                <div className="account-password-actions">
+                  <button
+                    type="button"
+                    className="btn-fallback-offline"
+                    onClick={() => {
+                      setShowChangePassword(false);
+                      setNewPassword('');
+                      setConfirmNewPassword('');
+                      resetMessages();
+                    }}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn-fallback-offline is-primary"
+                    disabled={submitting}
+                  >
+                    <Check size={14} />
+                    {submitting ? 'Salvando...' : 'Atualizar senha'}
+                  </button>
+                </div>
+              </form>
+            )}
+
             {errorMsg && (
               <div className="auth-notice is-error">{errorMsg}</div>
             )}
 
+            {infoMsg && (
+              <div className="auth-notice is-success">
+                <MailCheck size={16} />
+                <span>{infoMsg}</span>
+              </div>
+            )}
+
             <div className="account-actions-row">
+              {!showChangePassword && (
+                <button
+                  type="button"
+                  className="btn-fallback-offline"
+                  onClick={() => {
+                    resetMessages();
+                    setShowChangePassword(true);
+                  }}
+                >
+                  <KeyRound size={14} />
+                  Alterar senha
+                </button>
+              )}
+
               <button
                 type="button"
                 className="btn-signout"
@@ -338,18 +487,50 @@ export function AuthModal({
               </label>
 
               {mode !== 'reset' && (
-                <label className="auth-field">
+                <div className="auth-field">
                   <span>Senha</span>
+                  <div className="auth-input-wrap">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      className="has-trailing-btn"
+                      placeholder="Mínimo 6 caracteres"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      autoComplete={
+                        mode === 'signin' ? 'current-password' : 'new-password'
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="auth-eye-btn"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={
+                        showPassword ? 'Ocultar senha' : 'Mostrar senha'
+                      }
+                    >
+                      {showPassword ? (
+                        <EyeOff size={15} />
+                      ) : (
+                        <Eye size={15} />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {mode === 'signup' && (
+                <label className="auth-field">
+                  <span>Confirmar senha</span>
                   <input
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     required
                     minLength={6}
-                    placeholder="Mínimo 6 caracteres"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    autoComplete={
-                      mode === 'signin' ? 'current-password' : 'new-password'
-                    }
+                    placeholder="Repita a senha"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    autoComplete="new-password"
                   />
                 </label>
               )}
