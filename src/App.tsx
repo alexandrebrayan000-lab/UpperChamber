@@ -6,11 +6,11 @@ import {
   CloudAlert,
   Feather,
   Loader2,
+  LogIn,
   Moon,
   PanelLeft,
   PanelRight,
   Sun,
-  User as UserIcon,
 } from 'lucide-react';
 import { AuthModal, type CloudSyncStatus } from './components/AuthModal';
 import { BiblePanel } from './components/BiblePanel';
@@ -672,42 +672,6 @@ export function App() {
         <div className="topbar-right">
           <button
             type="button"
-            className={`topbar-toggle topbar-account-btn ${authUser ? 'is-connected' : ''} ${syncStatus === 'error' ? 'is-error' : ''}`}
-            onClick={() => setShowAuthModal(true)}
-            title={
-              authUser
-                ? `Conta conectada: ${profileName || authUser.email}`
-                : 'Entrar ou criar conta para salvar na nuvem'
-            }
-            aria-label={authUser ? 'Abrir conta na nuvem' : 'Entrar na conta'}
-          >
-            {!authUser ? (
-              <>
-                <UserIcon size={15} />
-                <span>Entrar</span>
-              </>
-            ) : syncStatus === 'syncing' ? (
-              <>
-                <Loader2 size={15} className="spin-icon" />
-                <span className="hide-sm">Sincronizando</span>
-              </>
-            ) : syncStatus === 'error' ? (
-              <>
-                <CloudAlert size={15} />
-                <span className="hide-sm">Erro nuvem</span>
-              </>
-            ) : (
-              <>
-                <Cloud size={15} />
-                <span className="hide-sm">
-                  {profileName || authUser.email?.split('@')[0] || 'Conta'}
-                </span>
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
             className="topbar-toggle topbar-icon-only"
             onClick={() =>
               setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))
@@ -753,6 +717,10 @@ export function App() {
             <SermonListSidebar
               sermons={sermons}
               activeSermonId={activeSermon.id}
+              authUser={authUser}
+              profileName={profileName}
+              syncStatus={syncStatus}
+              onOpenAuth={() => setShowAuthModal(true)}
               onSelectSermon={(id) => {
                 setActiveSermonId(id);
                 setMobileTab('editor');
@@ -805,7 +773,76 @@ export function App() {
         )}
       </div>
 
+      {!showSidebar && (
+        <button
+          type="button"
+          className={`bottom-left-account-fab ${authUser ? 'is-connected' : ''} ${syncStatus === 'error' ? 'is-error' : ''}`}
+          onClick={() => setShowAuthModal(true)}
+          title={
+            authUser
+              ? `Conta conectada: ${profileName || authUser.email}`
+              : 'Entrar ou criar conta para salvar na nuvem'
+          }
+          aria-label={authUser ? 'Abrir conta na nuvem' : 'Entrar na conta'}
+        >
+          {!authUser ? (
+            <>
+              <LogIn size={15} />
+              <span>Entrar</span>
+            </>
+          ) : syncStatus === 'syncing' ? (
+            <>
+              <Loader2 size={15} className="spin-icon" />
+              <span>Sincronizando</span>
+            </>
+          ) : syncStatus === 'error' ? (
+            <>
+              <CloudAlert size={15} />
+              <span>Erro nuvem</span>
+            </>
+          ) : (
+            <>
+              <Cloud size={15} />
+              <span>
+                {profileName || authUser.email?.split('@')[0] || 'Conta'}
+              </span>
+            </>
+          )}
+        </button>
+      )}
+
       <nav className="mobile-bottom-nav" aria-label="Navegação mobile">
+        <button
+          type="button"
+          className={`mobile-nav-btn mobile-nav-account ${authUser ? 'is-connected' : ''} ${syncStatus === 'error' ? 'is-error' : ''}`}
+          onClick={() => {
+            setShowSidebar(false);
+            setShowAuthModal(true);
+          }}
+          aria-label={authUser ? 'Abrir conta na nuvem' : 'Entrar na conta'}
+        >
+          {!authUser ? (
+            <>
+              <LogIn size={16} />
+              <span>Entrar</span>
+            </>
+          ) : syncStatus === 'syncing' ? (
+            <>
+              <Loader2 size={16} className="spin-icon" />
+              <span>Nuvem</span>
+            </>
+          ) : syncStatus === 'error' ? (
+            <>
+              <CloudAlert size={16} />
+              <span>Erro</span>
+            </>
+          ) : (
+            <>
+              <Cloud size={16} />
+              <span>Conta</span>
+            </>
+          )}
+        </button>
         <button
           type="button"
           className={`mobile-nav-btn ${mobileTab === 'editor' ? 'is-active' : ''}`}

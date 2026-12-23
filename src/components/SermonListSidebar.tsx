@@ -1,5 +1,17 @@
 import { useMemo, useState } from 'react';
-import { FileText, Plus, Search, Trash2, X } from 'lucide-react';
+import type { User } from '@supabase/supabase-js';
+import {
+  Cloud,
+  CloudAlert,
+  FileText,
+  Loader2,
+  LogIn,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { CloudSyncStatus } from './AuthModal';
 import type { Sermon, SermonType } from '../types/sermon';
 
 const SERMON_TYPE_LABEL: Record<SermonType, string> = {
@@ -11,6 +23,10 @@ const SERMON_TYPE_LABEL: Record<SermonType, string> = {
 interface SermonListSidebarProps {
   sermons: Sermon[];
   activeSermonId: string;
+  authUser: User | null;
+  profileName: string | null;
+  syncStatus: CloudSyncStatus;
+  onOpenAuth: () => void;
   onSelectSermon: (id: string) => void;
   onCreateSermon: () => void;
   onDeleteSermon: (id: string) => void;
@@ -40,6 +56,10 @@ function formatUpdatedDate(iso: string): string {
 export function SermonListSidebar({
   sermons,
   activeSermonId,
+  authUser,
+  profileName,
+  syncStatus,
+  onOpenAuth,
   onSelectSermon,
   onCreateSermon,
   onDeleteSermon,
@@ -190,6 +210,54 @@ export function SermonListSidebar({
             );
           })
         )}
+      </div>
+
+      <div className="sidebar-footer">
+        <button
+          type="button"
+          className={`sidebar-account-btn ${authUser ? 'is-connected' : ''} ${syncStatus === 'error' ? 'is-error' : ''}`}
+          onClick={onOpenAuth}
+          aria-label={authUser ? 'Abrir conta na nuvem' : 'Entrar na conta'}
+        >
+          {!authUser ? (
+            <>
+              <span className="sidebar-account-avatar is-guest">
+                <LogIn size={15} />
+              </span>
+              <span className="sidebar-account-meta">
+                <strong>Entrar</strong>
+                <span>Salvar sermões na nuvem</span>
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="sidebar-account-avatar">
+                {(profileName || authUser.email || 'U')
+                  .slice(0, 1)
+                  .toUpperCase()}
+              </span>
+              <span className="sidebar-account-meta">
+                <strong>
+                  {profileName || authUser.email?.split('@')[0] || 'Minha conta'}
+                </strong>
+                <span>
+                  {syncStatus === 'syncing'
+                    ? 'Sincronizando...'
+                    : syncStatus === 'error'
+                      ? 'Erro na nuvem'
+                      : 'Salvo na nuvem'}
+                </span>
+              </span>
+              {syncStatus === 'syncing' ? (
+                <Loader2 size={14} className="spin-icon" />
+              ) : syncStatus === 'error' ? (
+                <CloudAlert size={14} />
+              ) : (
+                <Cloud size={14} />
+              )}
+            </>
+          )}
+        </button>
       </div>
     </aside>
   );
